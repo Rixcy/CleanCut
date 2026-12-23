@@ -109,9 +109,7 @@
 
   function start(event: SubmitEvent) {
     event.preventDefault();
-    // Windows does not allow these in file names.
-    const safe = name.replace(/[<>:"/\\|?*]/g, "").trim() || "Clip";
-    void exports.start(editor.program, picked, safe);
+    void exports.start(editor.program, picked, name);
   }
 </script>
 

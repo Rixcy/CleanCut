@@ -4,6 +4,8 @@ import { cancelExport, exportVideo, type Exported, type Preset } from "./backend
 import type { Program } from "./timeline";
 
 const RUNS_AT_ONCE = 2;
+/** Windows does not allow these in file names. */
+const FORBIDDEN = /[<>:"/\\|?*]/g;
 export const CANCELLED = "Cancelled";
 
 /** Discord's limits as of December 2026: 20 MB free, 50 MB with Nitro Basic. */
@@ -103,10 +105,8 @@ class Exports {
 
   async #make(run: Run, { video, audio }: Program, name: string) {
     try {
-      const output = await join(
-        this.folder || (await defaultFolder()),
-        `${name} - ${run.preset.name}.mp4`,
-      );
+      const file = `${name} - ${run.preset.name}`.replace(FORBIDDEN, "").trim();
+      const output = await join(this.folder || (await defaultFolder()), `${file}.mp4`);
       run.result = await exportVideo({ id: run.id, video, audio, preset: run.preset, output });
     } catch (error) {
       run.error ??= String(error);
