@@ -4,10 +4,16 @@
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { onMount, untrack } from "svelte";
   import Preview from "./components/Preview.svelte";
+  import Timeline from "./components/Timeline.svelte";
   import * as actions from "./lib/actions";
   import { openedFiles } from "./lib/backend";
+  import { carried } from "./lib/drag.svelte";
   import { editor } from "./lib/editor.svelte";
   import { player } from "./lib/player.svelte";
+
+  const AUDIO_FILE = /\.(mp3|wav|m4a|aac|flac|ogg|opus|wma)$/i;
+
+  let timeline = $state<Timeline>();
 
   $effect(() => {
     const { program } = editor;
@@ -19,7 +25,20 @@
     const listeners = [
       listen<string[]>("opened", ({ payload }) => actions.addFiles(payload, "end")),
       getCurrentWebview().onDragDropEvent(({ payload }) => {
-        if (payload.type === "drop") void actions.addFiles(payload.paths, "end");
+        if (payload.type === "leave") {
+          carried.kind = null;
+          return;
+        }
+        if (payload.type === "enter") {
+          carried.kind = payload.paths.every((path) => AUDIO_FILE.test(path)) ? "audio" : "video";
+        }
+        carried.x = payload.position.x / devicePixelRatio;
+        carried.y = payload.position.y / devicePixelRatio;
+        if (payload.type === "drop") {
+          const target = timeline!.dropTarget() ?? "end";
+          carried.kind = null;
+          void actions.addFiles(payload.paths, target);
+        }
       }),
     ];
     return () => listeners.forEach((stop) => void stop.then((stop) => stop()));
@@ -33,12 +52,20 @@
 
   const SHORTCUTS: Record<string, () => void> = {
     " ": () => player.toggle(),
+    s: actions.split,
+    m: actions.toggleMute,
+    delete: actions.remove,
+    backspace: actions.remove,
+    escape: () => (editor.selected = null),
     arrowleft: () => player.step(-1),
     arrowright: () => player.step(1),
     "shift+arrowleft": () => player.seek(player.time - 1),
     "shift+arrowright": () => player.seek(player.time + 1),
     home: () => player.seek(0),
     end: () => player.seek(editor.program.duration),
+    "ctrl+z": () => editor.undo(),
+    "ctrl+y": () => editor.redo(),
+    "ctrl+shift+z": () => editor.redo(),
   };
 
   /** Reload, find, print and other things the web view would do as a browser. */
@@ -60,6 +87,7 @@
 </script>
 
 <svelte:window {onkeydown} oncontextmenu={(event) => event.preventDefault()} />
+<svelte:document oncopy={actions.copy} onpaste={actions.paste} />
 
 <main>
   <Preview>
@@ -70,6 +98,7 @@
       </div>
     {/snippet}
   </Preview>
+  <div class="timeline"><Timeline bind:this={timeline} /></div>
 </main>
 
 {#if editor.notice}
@@ -79,8 +108,15 @@
 <style>
   main {
     display: grid;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+    gap: 8px;
     height: 100vh;
     padding: 0 8px 8px;
+  }
+  .timeline {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
   }
 
   .welcome {
