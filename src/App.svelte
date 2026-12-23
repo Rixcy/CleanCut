@@ -30,9 +30,12 @@
   });
 
   onMount(() => {
-    void openedFiles().then((paths) => actions.addFiles(paths, "end"));
+    const addOpened = async () => actions.addFiles(await openedFiles(), "end");
+    const opened = listen("opened", addOpened);
+    // Collects the files that came before this was listening.
+    void opened.then(addOpened);
     const listeners = [
-      listen<string[]>("opened", ({ payload }) => actions.addFiles(payload, "end")),
+      opened,
       getCurrentWebview().onDragDropEvent(({ payload }) => {
         if (payload.type === "leave") {
           carried.kind = null;

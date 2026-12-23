@@ -6,8 +6,8 @@ mod media;
 
 use std::{
     collections::HashMap,
-    fs,
-    path::PathBuf,
+    fs, mem,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
     thread,
     time::{Duration, Instant},
@@ -46,6 +46,9 @@ impl Tasks {
         }
     }
 }
+
+/// Files from Explorer that the interface has yet to collect. They can arrive before it has loaded.
+struct Opened(Mutex<Vec<PathBuf>>);
 
 /// Runs slow work away from the threads that keep the interface responsive.
 async fn background<T: Send + 'static>(
@@ -171,20 +174,25 @@ async fn copy_file(path: PathBuf) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// Files the app was started with, such as from "Open with".
+/// Files opened since the last call, such as with "Open with".
 #[tauri::command]
-fn opened_files() -> Vec<PathBuf> {
-    files(std::env::args().skip(1))
+fn opened_files(opened: State<'_, Opened>) -> Vec<PathBuf> {
+    mem::take(&mut opened.0.lock().unwrap())
 }
 
-fn files(args: impl Iterator<Item = String>) -> Vec<PathBuf> {
-    args.map(PathBuf::from).filter(|p| p.is_file()).collect()
+/// The files among the arguments of an app that was started in `folder`.
+fn files(args: impl IntoIterator<Item = String>, folder: &Path) -> Vec<PathBuf> {
+    let paths = args.into_iter().skip(1).map(|arg| folder.join(arg));
+    paths.filter(|path| path.is_file()).collect()
 }
 
 /// Adds everything the interface needs to an app.
 pub fn setup<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
+    let folder = std::env::current_dir().unwrap_or_default();
+    let opened = files(std::env::args(), &folder);
     builder
         .manage(Tasks::default())
+        .manage(Opened(Mutex::new(opened)))
         .invoke_handler(tauri::generate_handler![
             open_media,
             reopen_media,
@@ -206,12 +214,9 @@ pub fn setup<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
 
 pub fn run() {
     let single_instance = tauri_plugin_single_instance::init(|app, args, folder| {
-        let opened = files(args.into_iter().skip(1));
-        let opened: Vec<_> = opened
-            .iter()
-            .map(|p| PathBuf::from(&folder).join(p))
-            .collect();
-        let _ = app.emit("opened", opened);
+        let more = files(args, Path::new(&folder));
+        app.state::<Opened>().0.lock().unwrap().extend(more);
+        let _ = app.emit("opened", ());
         if let Some(window) = app.get_webview_window("main") {
             let _ = window.unminimize();
             let _ = window.set_focus();
