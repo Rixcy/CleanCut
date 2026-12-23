@@ -20,8 +20,9 @@ let context: AudioContext | undefined;
 /** A media element that always moves to the newest time asked for, skipping any in between. */
 class Deck {
   readonly element: HTMLMediaElement;
-  media: Media | null = null;
-  url: string | null = null;
+  media = $state.raw<Media | null>(null);
+  /** What is loaded, or null when there is nothing yet that will play. */
+  url = $state.raw<string | null>(null);
   /** Called when the frame that was asked for is showing. */
   onsettle = () => {};
   /** Typical milliseconds to reach a new time. */
@@ -40,7 +41,7 @@ class Deck {
       this.seekTime += (performance.now() - this.#seekBegan - this.seekTime) * 0.25;
       this.#seek();
     });
-    this.element.addEventListener("error", () => this.url && copies.reject(this.media!));
+    this.element.addEventListener("error", () => this.#reject());
   }
 
   /** Whether the frame that was asked for is the one showing. */
@@ -67,17 +68,15 @@ class Deck {
   }
 
   cue(media: Media, time: number) {
-    this.#pending = time;
-    this.media = media;
     const url = copies.url(media);
-    if (url === this.url) {
-      this.#seek();
-      return;
+    if (url !== this.url) {
+      this.close();
+      this.url = url;
+      if (url) this.element.src = url;
     }
-    this.close();
-    this.url = url;
-    this.seekTime = 0;
-    if (url) this.element.src = url;
+    this.media = media;
+    this.#pending = time;
+    this.#seek();
   }
 
   play() {
@@ -87,7 +86,9 @@ class Deck {
   }
 
   close() {
+    this.media = null;
     this.url = null;
+    this.seekTime = 0;
     this.element.removeAttribute("src");
     this.element.load();
   }
@@ -96,8 +97,15 @@ class Deck {
   #check() {
     const { element } = this;
     const blank = element instanceof HTMLVideoElement && this.media?.video && !element.videoWidth;
-    if (blank || !Number.isFinite(element.duration)) copies.reject(this.media!);
+    if (blank || !Number.isFinite(element.duration)) this.#reject();
     else this.#seek();
+  }
+
+  /** Gives up on a file that does not play here, until there is a copy that does. */
+  #reject() {
+    if (!this.media) return;
+    copies.reject(this.media);
+    this.cue(this.media, 0);
   }
 
   #seek() {
@@ -123,14 +131,14 @@ class Deck {
 class Player {
   time = $state(0);
   playing = $state(false);
-  /** The file that should be showing but cannot play until its copy is made. */
-  waiting = $state.raw<Media | null>(null);
   readonly screens = [new Deck("video"), new Deck("video")];
 
   #program: Program = { video: [], audio: [], duration: 0 };
   /** The deck and segment in use now. */
-  #front = this.screens[0];
+  #front = $state.raw(this.screens[0]);
   #index = 0;
+  /** The file that should be showing but cannot play until its copy is made. */
+  waiting = $derived(this.#front.url === null ? this.#front.media : null);
   #shown: [Media, number] | null = null;
   #voices = new Map<string, Deck>();
   #lastTick = 0;
@@ -146,7 +154,13 @@ class Player {
       };
     }
     // Moves onto a copy as soon as it is ready, unless that would interrupt playback.
-    copies.onready = () => !this.playing && this.#shown && this.#show(...this.#shown);
+    copies.onready = () => {
+      if (this.playing) {
+        if (this.waiting) this.seek(this.time);
+      } else if (this.#shown) {
+        this.#show(...this.#shown);
+      }
+    };
   }
 
   /** Plays an edited timeline, carrying on from the same moment. */
@@ -167,7 +181,8 @@ class Player {
     this.#index = this.#program.video.findLastIndex(({ at }) => at <= this.time + NUDGE);
     const segment = this.#program.video[this.#index];
     if (!segment) {
-      for (const { element } of this.screens) element.pause();
+      this.#shown = null;
+      for (const deck of this.screens) deck.close();
     } else {
       const media = this.#media(segment);
       // The end of the timeline shows the last frame, not the one after it.
@@ -227,7 +242,6 @@ class Player {
     // Another file loads on the other deck, so this one stays on screen until it is ready.
     if (!this.#front.holds(media)) this.#swap();
     this.#front.cue(media, time);
-    this.waiting = this.#front.url ? null : media;
   }
 
   get #back() {
@@ -271,9 +285,10 @@ class Player {
       const played = element.ended ? Infinity : element.currentTime - segment.start;
       const left = length(segment) - played;
       this.time = segment.at + Math.min(Math.max(0, played), length(segment));
-      if (left < HEAD_START && this.#back.element.paused && this.#cutsAfter(segment)) {
-        this.#back.gain = 0;
-        this.#back.play();
+      const next = this.#back;
+      if (left < HEAD_START && next.settled && next.element.paused && this.#cutsAfter(segment)) {
+        next.gain = 0;
+        next.play();
       }
       if (left < 0.008) this.#advance(segment);
     }
