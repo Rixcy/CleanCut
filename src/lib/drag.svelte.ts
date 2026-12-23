@@ -42,9 +42,10 @@ export function follow(press: PointerEvent, { move, drop, click, end }: Follow, 
     stop();
   };
   const onkey = (event: KeyboardEvent) => {
-    if (event.key !== "Escape") return;
+    // Shortcuts have to wait, since an undo could take away what is being held.
+    event.preventDefault();
     event.stopPropagation();
-    stop();
+    if (event.key === "Escape") stop();
   };
   const stop = () => {
     removeEventListener("pointermove", onmove);
