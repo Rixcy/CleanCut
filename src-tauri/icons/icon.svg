@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="case" x2="0" y2="1">
+      <stop stop-color="#3b3b45" />
+      <stop offset="1" stop-color="#141417" />
+    </linearGradient>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#fff" stop-opacity="0.34" />
+      <stop offset="0.5" stop-color="#fff" stop-opacity="0.06" />
+      <stop offset="1" stop-color="#fff" stop-opacity="0.12" />
+    </linearGradient>
+    <linearGradient id="trim" x2="0" y2="1">
+      <stop stop-color="#ffe36b" />
+      <stop offset="1" stop-color="#ffc400" />
+    </linearGradient>
+    <linearGradient id="picture" x2="1" y2="1">
+      <stop stop-color="#4d5dff" />
+      <stop offset="1" stop-color="#b14dff" />
+    </linearGradient>
+  </defs>
+  <rect x="32" y="32" width="960" height="960" rx="228" fill="url(#case)" />
+  <rect x="37" y="37" width="950" height="950" rx="223" fill="none" stroke="url(#rim)" stroke-width="10" />
+  <rect x="260" y="340" width="504" height="344" fill="url(#picture)" />
+  <path d="M462 424v176a14 14 0 0 0 21 12l150-88a14 14 0 0 0 0-24l-150-88a14 14 0 0 0-21 12z" fill="#fff" />
+  <path
+    fill="url(#trim)"
+    fill-rule="evenodd"
+    d="M226 288h572a92 92 0 0 1 92 92v264a92 92 0 0 1-92 92H226a92 92 0 0 1-92-92V380a92 92 0 0 1 92-92zm40 60v328h492V348z"
+  />
+  <g fill="none" stroke="#1d1800" stroke-width="28" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M216 464l-32 48 32 48" />
+    <path d="M808 464l32 48-32 48" />
+  </g>
+</svg>

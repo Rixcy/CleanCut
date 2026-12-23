@@ -1,0 +1,25 @@
+[package]
+name = "cleancut"
+version = "1.0.0"
+description = "A fast, simple clip editor for Windows"
+authors = ["Rixcy"]
+license = "MIT"
+repository = "https://github.com/Rixcy/CleanCut"
+edition = "2024"
+
+[lib]
+name = "cleancut_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["protocol-asset"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
