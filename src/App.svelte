@@ -87,15 +87,17 @@
   /** Reload, find, print and other things the web view would do as a browser. */
   const BROWSER_SHORTCUT = /^(f3|f5|f7|ctrl\+(shift\+)?[fgjpru])$/;
 
+  /** While the export window is open, the keyboard belongs to it. */
+  const exporting = () => document.querySelector("dialog[open]") !== null;
+
   function onkeydown(event: KeyboardEvent) {
     const keys = [event.ctrlKey && "ctrl", event.shiftKey && "shift", event.key.toLowerCase()];
     const pressed = keys.filter(Boolean).join("+");
     if (BROWSER_SHORTCUT.test(pressed)) event.preventDefault();
 
-    const typing =
-      event.target instanceof HTMLElement && event.target.closest("input, select, dialog");
+    const typing = event.target instanceof HTMLElement && event.target.closest("input, select");
     const shortcut = SHORTCUTS[pressed];
-    if (typing || !shortcut) return;
+    if (typing || exporting() || !shortcut) return;
     // Also stops Space from pressing whichever button was clicked last.
     event.preventDefault();
     shortcut();
@@ -103,7 +105,10 @@
 </script>
 
 <svelte:window {onkeydown} oncontextmenu={(event) => event.preventDefault()} />
-<svelte:document oncopy={actions.copy} onpaste={actions.paste} />
+<svelte:document
+  oncopy={(event) => exporting() || actions.copy(event)}
+  onpaste={(event) => exporting() || actions.paste(event)}
+/>
 
 <main>
   <div class="library" bind:this={library}>

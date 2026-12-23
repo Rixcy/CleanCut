@@ -14,6 +14,7 @@
   import { editor } from "../lib/editor.svelte";
   import { CANCELLED, defaultFolder, exports } from "../lib/exports.svelte";
   import { clock, megabytes } from "../lib/format";
+  import { player } from "../lib/player.svelte";
   import { mediaFor } from "../lib/timeline";
 
   const HEIGHTS = [2160, 1440, 1080, 720, 480];
@@ -35,6 +36,7 @@
 
   export async function show() {
     if (dialog?.open) return;
+    player.pause();
     // Exports that are running, or that finished in the background, come first.
     if (!exports.runs.length) {
       const [first] = editor.project.video.clips;
