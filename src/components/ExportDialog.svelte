@@ -91,6 +91,12 @@
     }
   }
 
+  /** Takes a new size limit, or puts the old one back if there is none. */
+  function setLimit(preset: Preset, input: HTMLInputElement) {
+    if (input.validity.valid) preset.maxMegabytes = input.valueAsNumber;
+    else input.value = `${preset.maxMegabytes}`;
+  }
+
   async function changeFolder() {
     const folder = await chooseFolder({ directory: true, defaultPath: exports.folder });
     if (folder) exports.folder = folder;
@@ -239,8 +245,10 @@
                       type="number"
                       min="1"
                       max="10000"
+                      step="any"
                       required
-                      bind:value={preset.maxMegabytes}
+                      value={preset.maxMegabytes}
+                      onchange={({ currentTarget }) => setLimit(preset, currentTarget)}
                     />
                   </label>
                 {/if}
