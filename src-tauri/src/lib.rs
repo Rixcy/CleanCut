@@ -1,13 +1,23 @@
 //! The desktop side of CleanCut: commands the interface calls.
 
+mod export;
 mod ffmpeg;
 mod media;
 
-use std::{fs, path::PathBuf};
+use std::{
+    collections::HashMap,
+    fs,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
 
-use tauri::{AppHandle, Emitter, Manager, Runtime, ipc::Response};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State, ipc::Response};
 
-use crate::media::Media;
+use crate::{export::Exported, ffmpeg::Task, media::Media};
+
+/// Exports in progress, by the id the interface gave them.
+#[derive(Default)]
+struct Exports(Mutex<HashMap<String, Arc<Task>>>);
 
 /// Runs slow work away from the threads that keep the interface responsive.
 async fn background<T: Send + 'static>(
@@ -88,12 +98,48 @@ async fn light_copy<R: Runtime>(app: AppHandle<R>, path: PathBuf) -> Result<Path
     .await
 }
 
+#[tauri::command]
+async fn export<R: Runtime>(
+    app: AppHandle<R>,
+    exports: State<'_, Exports>,
+    job: export::Job,
+) -> Result<Exported, String> {
+    let task = Arc::new(Task::default());
+    let id = job.id.clone();
+    exports.0.lock().unwrap().insert(id.clone(), task.clone());
+    let scratch = cache(&app)?.join(&id);
+    let result = background(move || {
+        let progress = |done: f64| {
+            let _ = app.emit("exporting", (&job.id, done));
+        };
+        export::export(&job, &task, &scratch, progress)
+    })
+    .await;
+    exports.0.lock().unwrap().remove(&id);
+    result
+}
+
+#[tauri::command]
+fn cancel_export(exports: State<'_, Exports>, id: String) {
+    if let Some(task) = exports.0.lock().unwrap().get(&id) {
+        task.cancel();
+    }
+}
+
 /// Files copied in Explorer.
 #[tauri::command]
 async fn copied_files() -> Vec<PathBuf> {
     arboard::Clipboard::new()
         .and_then(|mut clipboard| clipboard.get().file_list())
         .unwrap_or_default()
+}
+
+/// Copies a file, ready to paste into Explorer or a chat.
+#[tauri::command]
+async fn copy_file(path: PathBuf) -> Result<(), String> {
+    arboard::Clipboard::new()
+        .and_then(|mut clipboard| clipboard.set().file_list(&[path]))
+        .map_err(|e| e.to_string())
 }
 
 /// Files the app was started with, such as from "Open with".
@@ -109,13 +155,17 @@ fn files(args: impl Iterator<Item = String>) -> Vec<PathBuf> {
 /// Adds everything the interface needs to an app.
 pub fn setup<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
     builder
+        .manage(Exports::default())
         .invoke_handler(tauri::generate_handler![
             open_media,
             reopen_media,
             thumbnail,
             waveform,
             light_copy,
+            export,
+            cancel_export,
             copied_files,
+            copy_file,
             opened_files,
         ])
         .setup(|app| {
@@ -141,6 +191,14 @@ pub fn run() {
     setup(tauri::Builder::default().plugin(single_instance))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .run(tauri::generate_context!())
-        .expect("CleanCut could not start");
+        .build(tauri::generate_context!())
+        .expect("CleanCut could not start")
+        .run(|app, event| {
+            // FFmpeg outlives the app unless it is told to stop.
+            if let tauri::RunEvent::Exit = event {
+                for task in app.state::<Exports>().0.lock().unwrap().values() {
+                    task.cancel();
+                }
+            }
+        });
 }
