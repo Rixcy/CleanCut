@@ -16,16 +16,23 @@ SetCompressorDictSize 128
 
 ; Offers CleanCut under "Open with" for videos, without making it the default player.
 !macro NSIS_HOOK_POSTINSTALL
-  !define APPLICATION "Software\Classes\Applications\${MAINBINARYNAME}.exe"
-  WriteRegStr SHCTX "${APPLICATION}\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
-  WriteRegStr SHCTX "${APPLICATION}\SupportedTypes" ".mp4" ""
-  WriteRegStr SHCTX "${APPLICATION}\SupportedTypes" ".mov" ""
-  WriteRegStr SHCTX "${APPLICATION}\SupportedTypes" ".mkv" ""
-  WriteRegStr SHCTX "${APPLICATION}\SupportedTypes" ".webm" ""
-  WriteRegStr SHCTX "${APPLICATION}\SupportedTypes" ".avi" ""
-  WriteRegStr SHCTX "${APPLICATION}\SupportedTypes" ".wmv" ""
+  WriteRegStr SHCTX "Software\Classes\CleanCut.Video\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
+  WriteRegStr SHCTX "Software\Classes\.mp4\OpenWithProgids" "CleanCut.Video" ""
+  WriteRegStr SHCTX "Software\Classes\.mov\OpenWithProgids" "CleanCut.Video" ""
+  WriteRegStr SHCTX "Software\Classes\.mkv\OpenWithProgids" "CleanCut.Video" ""
+  WriteRegStr SHCTX "Software\Classes\.webm\OpenWithProgids" "CleanCut.Video" ""
+  WriteRegStr SHCTX "Software\Classes\.avi\OpenWithProgids" "CleanCut.Video" ""
+  WriteRegStr SHCTX "Software\Classes\.wmv\OpenWithProgids" "CleanCut.Video" ""
+  !insertmacro UPDATEFILEASSOC
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
-  DeleteRegKey SHCTX "Software\Classes\Applications\${MAINBINARYNAME}.exe"
+  DeleteRegKey SHCTX "Software\Classes\CleanCut.Video"
+  DeleteRegValue SHCTX "Software\Classes\.mp4\OpenWithProgids" "CleanCut.Video"
+  DeleteRegValue SHCTX "Software\Classes\.mov\OpenWithProgids" "CleanCut.Video"
+  DeleteRegValue SHCTX "Software\Classes\.mkv\OpenWithProgids" "CleanCut.Video"
+  DeleteRegValue SHCTX "Software\Classes\.webm\OpenWithProgids" "CleanCut.Video"
+  DeleteRegValue SHCTX "Software\Classes\.avi\OpenWithProgids" "CleanCut.Video"
+  DeleteRegValue SHCTX "Software\Classes\.wmv\OpenWithProgids" "CleanCut.Video"
+  !insertmacro UPDATEFILEASSOC
 !macroend
