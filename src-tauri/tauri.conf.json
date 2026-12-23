@@ -36,6 +36,9 @@
     "targets": ["nsis"],
     "publisher": "Rixcy",
     "icon": ["icons/icon.png", "icons/icon.ico"],
-    "externalBin": ["binaries/ffmpeg", "binaries/ffprobe"]
+    "externalBin": ["binaries/ffmpeg", "binaries/ffprobe"],
+    "windows": {
+      "nsis": { "installerIcon": "icons/icon.ico", "installerHooks": "installer.nsh" }
+    }
   }
 }
