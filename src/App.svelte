@@ -3,6 +3,8 @@
   import { listen } from "@tauri-apps/api/event";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { onMount, untrack } from "svelte";
+  import Library from "./components/Library.svelte";
+  import Poster from "./components/Poster.svelte";
   import Preview from "./components/Preview.svelte";
   import Timeline from "./components/Timeline.svelte";
   import * as actions from "./lib/actions";
@@ -14,6 +16,7 @@
   const AUDIO_FILE = /\.(mp3|wav|m4a|aac|flac|ogg|opus|wma)$/i;
 
   let timeline = $state<Timeline>();
+  let library = $state<HTMLElement>();
 
   $effect(() => {
     const { program } = editor;
@@ -35,7 +38,8 @@
         carried.x = payload.position.x / devicePixelRatio;
         carried.y = payload.position.y / devicePixelRatio;
         if (payload.type === "drop") {
-          const target = timeline!.dropTarget() ?? "end";
+          const inLibrary = library!.contains(document.elementFromPoint(carried.x, carried.y));
+          const target = inLibrary ? undefined : (timeline!.dropTarget() ?? "end");
           carried.kind = null;
           void actions.addFiles(payload.paths, target);
         }
@@ -90,6 +94,9 @@
 <svelte:document oncopy={actions.copy} onpaste={actions.paste} />
 
 <main>
+  <div class="library" bind:this={library}>
+    <Library dropTarget={() => timeline?.dropTarget() ?? null} />
+  </div>
   <Preview>
     {#snippet empty()}
       <div class="welcome">
@@ -101,6 +108,13 @@
   <div class="timeline"><Timeline bind:this={timeline} /></div>
 </main>
 
+{#if carried.media}
+  <div class="carried" style:transform="translate({carried.x}px, {carried.y}px)">
+    {#if carried.media.video}<Poster media={carried.media} />{/if}
+    <span>{carried.media.name}</span>
+  </div>
+{/if}
+
 {#if editor.notice}
   <div class="notice" role="alert">{editor.notice}</div>
 {/if}
@@ -108,15 +122,19 @@
 <style>
   main {
     display: grid;
-    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+    grid-template: minmax(0, 1fr) auto / 264px minmax(0, 1fr);
     gap: 8px;
     height: 100vh;
     padding: 0 8px 8px;
   }
+  .library,
   .timeline {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     min-height: 0;
+  }
+  .timeline {
+    grid-column: 1 / -1;
   }
 
   .welcome {
@@ -131,6 +149,29 @@
     color: var(--text);
     font-size: 20px;
     font-weight: 600;
+  }
+
+  .carried {
+    position: fixed;
+    inset: 0 auto auto 0;
+    z-index: 10;
+    display: grid;
+    width: 132px;
+    margin: -20px 0 0 -30px;
+    overflow: hidden;
+    border-radius: 8px;
+    background: var(--raised);
+    box-shadow:
+      0 0 0 2px var(--accent),
+      0 12px 32px rgb(0 0 0 / 0.5);
+    pointer-events: none;
+  }
+  .carried span {
+    padding: 4px 8px;
+    overflow: hidden;
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .notice {
