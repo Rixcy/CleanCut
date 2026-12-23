@@ -34,6 +34,9 @@ export const fileUrl = (path: string) => convertFileSrc(path);
 
 export const openMedia = (path: string) => invoke<Media>("open_media", { path });
 
+/** Makes saved files playable again. Returns the ones that no longer exist. */
+export const reopenMedia = (paths: string[]) => invoke<string[]>("reopen_media", { paths });
+
 export const thumbnail = (path: string, time: number, hdr: boolean) =>
   invoke<ArrayBuffer>("thumbnail", { path, time, hdr });
 

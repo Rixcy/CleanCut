@@ -15,6 +15,7 @@
   import { editor } from "./lib/editor.svelte";
   import { exports } from "./lib/exports.svelte";
   import { player } from "./lib/player.svelte";
+  import { autosave } from "./lib/storage.svelte";
 
   const AUDIO_FILE = /\.(mp3|wav|m4a|aac|flac|ogg|opus|wma)$/i;
 
@@ -22,6 +23,7 @@
   let library = $state<HTMLElement>();
   let exporter = $state<ExportDialog>();
 
+  autosave();
   $effect(() => {
     const { program } = editor;
     untrack(() => player.load(program));

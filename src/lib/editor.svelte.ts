@@ -22,6 +22,11 @@ class Editor {
   canUndo = $derived(this.#past.length > 0);
   canRedo = $derived(this.#future.length > 0);
 
+  /** Opens a saved project. */
+  open(project: Project) {
+    this.project = project;
+  }
+
   /** Applies an edit. Edits that share a `gesture`, such as one slider drag, undo together. */
   edit(next: Project, gesture: string | null = null) {
     if (next === this.project) return;
