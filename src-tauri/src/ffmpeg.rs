@@ -13,17 +13,28 @@ use std::{
 
 pub const CANCELLED: &str = "Cancelled";
 
-/// Starts building a command for `ffmpeg` or `ffprobe`.
+/// Starts building a command for `ffmpeg` or `ffprobe`. It can use every core, so it yields to the
+/// interface.
 pub fn command(tool: &str) -> Command {
+    const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
+    with_priority(tool, BELOW_NORMAL_PRIORITY_CLASS)
+}
+
+/// Also yields to other commands, so that thumbnails do not have to wait for a light copy.
+pub fn idle_command(tool: &str) -> Command {
+    const IDLE_PRIORITY_CLASS: u32 = 0x0000_0040;
+    with_priority(tool, IDLE_PRIORITY_CLASS)
+}
+
+#[cfg_attr(not(windows), allow(unused_variables))]
+fn with_priority(tool: &str, class: u32) -> Command {
     let mut command = Command::new(locate(tool));
     command.stdin(Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        // Encoding uses every core, so it yields to the interface.
-        const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
-        command.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
+        command.creation_flags(CREATE_NO_WINDOW | class);
     }
     command
 }

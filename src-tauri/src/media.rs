@@ -303,7 +303,7 @@ pub fn light_copy(
     };
     let unfinished = copy.with_extension("part");
     let made = task.run(
-        ffmpeg::command("ffmpeg")
+        ffmpeg::idle_command("ffmpeg")
             .args(["-v", "error", "-y", "-i"])
             .arg(path)
             .args(["-map", "0:v:0?", "-map", "0:a:0?"])
