@@ -286,7 +286,12 @@ pub fn waveform(cache: &Path, path: &Path) -> Result<Vec<u8>, String> {
 }
 
 /// Makes a copy that the webview is sure to play and can move around in quickly.
-pub fn light_copy(cache: &Path, path: &Path, on_progress: impl Fn(f64)) -> Result<PathBuf, String> {
+pub fn light_copy(
+    cache: &Path,
+    path: &Path,
+    task: &Task,
+    on_progress: impl Fn(f64),
+) -> Result<PathBuf, String> {
     let copy = cached(cache, path, "light.mp4")?;
     if copy.exists() {
         return Ok(copy);
@@ -297,7 +302,7 @@ pub fn light_copy(cache: &Path, path: &Path, on_progress: impl Fn(f64)) -> Resul
         _ => "",
     };
     let unfinished = copy.with_extension("part");
-    Task::default().run(
+    let made = task.run(
         ffmpeg::command("ffmpeg")
             .args(["-v", "error", "-y", "-i"])
             .arg(path)
@@ -321,7 +326,11 @@ pub fn light_copy(cache: &Path, path: &Path, on_progress: impl Fn(f64)) -> Resul
             .args(["-movflags", "+faststart", "-f", "mp4"])
             .arg(&unfinished),
         |seconds| on_progress((seconds / media.duration).min(1.0)),
-    )?;
+    );
+    if let Err(error) = made {
+        let _ = fs::remove_file(&unfinished);
+        return Err(error);
+    }
     fs::rename(&unfinished, &copy).map_err(|e| e.to_string())?;
     Ok(copy)
 }

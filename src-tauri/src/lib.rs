@@ -9,15 +9,43 @@ use std::{
     fs,
     path::PathBuf,
     sync::{Arc, Mutex},
+    thread,
+    time::{Duration, Instant},
 };
 
 use tauri::{AppHandle, Emitter, Manager, Runtime, State, ipc::Response};
 
 use crate::{export::Exported, ffmpeg::Task, media::Media};
 
-/// Exports in progress, by the id the interface gave them.
+/// Long FFmpeg runs in progress. Exports go by the id the interface gave them, copies by their path.
 #[derive(Default)]
-struct Exports(Mutex<HashMap<String, Arc<Task>>>);
+struct Tasks(Mutex<HashMap<String, Arc<Task>>>);
+
+impl Tasks {
+    /// Runs slow work that can be stopped by its `id`.
+    async fn run<T: Send + 'static>(
+        &self,
+        id: String,
+        work: impl FnOnce(&Task) -> Result<T, String> + Send + 'static,
+    ) -> Result<T, String> {
+        let task = Arc::new(Task::default());
+        self.0.lock().unwrap().insert(id.clone(), task.clone());
+        let result = background(move || work(&task)).await;
+        self.0.lock().unwrap().remove(&id);
+        result
+    }
+
+    /// Stops everything, and waits a moment while unfinished files are deleted.
+    fn stop(&self) {
+        for task in self.0.lock().unwrap().values() {
+            task.cancel();
+        }
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !self.0.lock().unwrap().is_empty() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
 
 /// Runs slow work away from the threads that keep the interface responsive.
 async fn background<T: Send + 'static>(
@@ -85,43 +113,44 @@ async fn waveform<R: Runtime>(app: AppHandle<R>, path: PathBuf) -> Result<Respon
 
 /// Makes a copy of a file that is easier to play, reporting progress along the way.
 #[tauri::command]
-async fn light_copy<R: Runtime>(app: AppHandle<R>, path: PathBuf) -> Result<PathBuf, String> {
+async fn light_copy<R: Runtime>(
+    app: AppHandle<R>,
+    tasks: State<'_, Tasks>,
+    path: PathBuf,
+) -> Result<PathBuf, String> {
     let cache = cache(&app)?;
-    background(move || {
+    let id = path.display().to_string();
+    let work = move |task: &Task| {
         let progress = |done: f64| {
             let _ = app.emit("converting", (&path, done));
         };
-        let copy = media::light_copy(&cache, &path, progress)?;
+        let copy = media::light_copy(&cache, &path, task, progress)?;
         allow(&app, &copy)?;
         Ok(copy)
-    })
-    .await
+    };
+    tasks.run(id, work).await
 }
 
 #[tauri::command]
 async fn export<R: Runtime>(
     app: AppHandle<R>,
-    exports: State<'_, Exports>,
+    tasks: State<'_, Tasks>,
     job: export::Job,
 ) -> Result<Exported, String> {
-    let task = Arc::new(Task::default());
     let id = job.id.clone();
-    exports.0.lock().unwrap().insert(id.clone(), task.clone());
     let scratch = cache(&app)?.join(&id);
-    let result = background(move || {
+    let work = move |task: &Task| {
         let progress = |done: f64| {
             let _ = app.emit("exporting", (&job.id, done));
         };
-        export::export(&job, &task, &scratch, progress)
-    })
-    .await;
-    exports.0.lock().unwrap().remove(&id);
-    result
+        export::export(&job, task, &scratch, progress)
+    };
+    tasks.run(id, work).await
 }
 
 #[tauri::command]
-fn cancel_export(exports: State<'_, Exports>, id: String) {
-    if let Some(task) = exports.0.lock().unwrap().get(&id) {
+fn cancel_export(tasks: State<'_, Tasks>, id: String) {
+    if let Some(task) = tasks.0.lock().unwrap().get(&id) {
         task.cancel();
     }
 }
@@ -155,7 +184,7 @@ fn files(args: impl Iterator<Item = String>) -> Vec<PathBuf> {
 /// Adds everything the interface needs to an app.
 pub fn setup<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
     builder
-        .manage(Exports::default())
+        .manage(Tasks::default())
         .invoke_handler(tauri::generate_handler![
             open_media,
             reopen_media,
@@ -196,9 +225,7 @@ pub fn run() {
         .run(|app, event| {
             // FFmpeg outlives the app unless it is told to stop.
             if let tauri::RunEvent::Exit = event {
-                for task in app.state::<Exports>().0.lock().unwrap().values() {
-                    task.cancel();
-                }
+                app.state::<Tasks>().stop();
             }
         });
 }

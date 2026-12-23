@@ -447,9 +447,14 @@ impl Render<'_> {
 
 #[cfg(test)]
 mod tests {
-    use std::{sync::Arc, thread, time::Duration};
+    use std::{
+        sync::{Arc, mpsc},
+        thread,
+        time::Duration,
+    };
 
     use super::*;
+    use crate::Tasks;
 
     /// A scratch folder that is removed when the test ends.
     struct Scratch(PathBuf);
@@ -657,6 +662,35 @@ mod tests {
             let duration = media::probe(&exported.path).unwrap().duration;
             assert!((duration - 3.0).abs() < 0.03, "{duration}");
         }
+    }
+
+    #[test]
+    fn leaves_nothing_behind_when_the_app_closes() {
+        let scratch = Scratch::new("closing");
+        let video = scratch.counting_video();
+        let videos = scratch.0.join("videos");
+        let temporary = scratch.0.join("temporary");
+        let job = Job {
+            id: "test".into(),
+            video: (0..20)
+                .map(|i| segment(&video, 0.0, 3.0, i as f64 * 3.0, 1.0))
+                .collect(),
+            audio: vec![],
+            preset: SOURCE,
+            output: videos.join("out.mp4"),
+        };
+        let tasks: &Tasks = Box::leak(Box::default());
+        let (progress, exporting) = mpsc::channel();
+        let folder = temporary.clone();
+        tauri::async_runtime::spawn(tasks.run("test".into(), move |task| {
+            export(&job, task, &folder, |_| progress.send(()).unwrap())
+        }));
+        exporting.recv().unwrap();
+
+        tasks.stop();
+
+        assert_eq!(fs::read_dir(&videos).unwrap().count(), 0);
+        assert!(!temporary.exists());
     }
 
     #[test]
