@@ -1,8 +1,10 @@
 <script lang="ts">
   import Clapperboard from "@lucide/svelte/icons/clapperboard";
+  import Upload from "@lucide/svelte/icons/upload";
   import { listen } from "@tauri-apps/api/event";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { onMount, untrack } from "svelte";
+  import ExportDialog from "./components/ExportDialog.svelte";
   import Library from "./components/Library.svelte";
   import Poster from "./components/Poster.svelte";
   import Preview from "./components/Preview.svelte";
@@ -11,12 +13,14 @@
   import { openedFiles } from "./lib/backend";
   import { carried } from "./lib/drag.svelte";
   import { editor } from "./lib/editor.svelte";
+  import { exports } from "./lib/exports.svelte";
   import { player } from "./lib/player.svelte";
 
   const AUDIO_FILE = /\.(mp3|wav|m4a|aac|flac|ogg|opus|wma)$/i;
 
   let timeline = $state<Timeline>();
   let library = $state<HTMLElement>();
+  let exporter = $state<ExportDialog>();
 
   $effect(() => {
     const { program } = editor;
@@ -54,6 +58,8 @@
     return () => clearTimeout(timer);
   });
 
+  const canExport = $derived(editor.project.video.clips.length > 0);
+
   const SHORTCUTS: Record<string, () => void> = {
     " ": () => player.toggle(),
     s: actions.split,
@@ -70,6 +76,7 @@
     "ctrl+z": () => editor.undo(),
     "ctrl+y": () => editor.redo(),
     "ctrl+shift+z": () => editor.redo(),
+    "ctrl+e": () => canExport && exporter?.show(),
   };
 
   /** Reload, find, print and other things the web view would do as a browser. */
@@ -102,11 +109,27 @@
       <div class="welcome">
         <Clapperboard size={34} strokeWidth={1.5} />
         <h1>Drop a video to start</h1>
+        <p>Drag its edges to trim it, press S to split it, then export.</p>
       </div>
+    {/snippet}
+    {#snippet corner()}
+      <button
+        class="button primary export"
+        title="Export (Ctrl+E)"
+        disabled={!canExport}
+        style:--done="{exports.busy ? exports.progress * 100 : 100}%"
+        onclick={() => exporter?.show()}
+      >
+        <Upload size={16} />
+        {exports.status}
+        {#if exports.busy}{Math.floor(exports.progress * 100)}%{/if}
+      </button>
     {/snippet}
   </Preview>
   <div class="timeline"><Timeline bind:this={timeline} /></div>
 </main>
+
+<ExportDialog bind:this={exporter} />
 
 {#if carried.media}
   <div class="carried" style:transform="translate({carried.x}px, {carried.y}px)">
@@ -149,6 +172,12 @@
     color: var(--text);
     font-size: 20px;
     font-weight: 600;
+  }
+
+  .export {
+    height: 36px;
+    padding: 0 16px;
+    font-variant-numeric: tabular-nums;
   }
 
   .carried {

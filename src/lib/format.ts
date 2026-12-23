@@ -7,3 +7,8 @@ export function clock(seconds: number, hundredths = true): string {
   const start = hours ? `${hours}:${pad(minutes)}` : `${minutes}`;
   return `${start}:${pad(whole % 60)}${hundredths ? `.${pad(total % 100)}` : ""}`;
 }
+
+export function megabytes(bytes: number): string {
+  const size = bytes / 1e6;
+  return `${size < 100 ? size.toFixed(1) : Math.round(size)} MB`;
+}

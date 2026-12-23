@@ -10,7 +10,7 @@
   import { player } from "../lib/player.svelte";
   import { mediaFor } from "../lib/timeline";
 
-  let { empty }: { empty: Snippet } = $props();
+  let { empty, corner }: { empty: Snippet; corner: Snippet } = $props();
 
   const first = $derived(editor.project.video.clips[0]);
   const video = $derived(first && mediaFor(editor.project, first).video);
@@ -64,6 +64,7 @@
         <StepForward size={18} />
       </button>
     </div>
+    <div class="corner">{@render corner()}</div>
   </div>
 </section>
 
@@ -154,5 +155,8 @@
   }
   .play:disabled {
     opacity: 0.3;
+  }
+  .corner {
+    justify-self: end;
   }
 </style>
