@@ -109,7 +109,13 @@
 
   function start(event: SubmitEvent) {
     event.preventDefault();
-    void exports.start(editor.program, picked, name);
+    // Enter in a field of a preset finishes that preset. Once more exports.
+    if (document.activeElement?.closest(".fields")) {
+      editing = null;
+      event.submitter?.focus();
+    } else {
+      void exports.start(editor.program, picked, name);
+    }
   }
 </script>
 
